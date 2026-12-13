@@ -1,0 +1,107 @@
+
+services:
+
+  # ==========================================
+  # RABBITMQ
+  # ==========================================
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-workorder}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - messaging
+
+  # ==========================================
+  # REDIS
+  # ==========================================
+
+  redis:
+    image: redis:8-alpine
+    container_name: redis
+    hostname: redis
+    restart: unless-stopped
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+      - --maxmemory
+      - "${REDIS_MAX_MEMORY:-256mb}"
+      - --maxmemory-policy
+      - noeviction
+      - --databases
+      - "16"
+
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - messaging
+
+# ==========================================
+# VOLUMES
+# ==========================================
+
+volumes:
+  rabbitmq_data:
+  redis_data:
+
+# ==========================================
+# NETWORKS
+# ==========================================
+
+networks:
+  messaging:
+    name: shared_messaging
+    driver: bridge
+
